@@ -1,0 +1,52 @@
+// app.js
+const express = require('express');
+const mongoose = require('mongoose');
+const bodyParser = require('body-parser');
+const User = require('./models/User');
+
+const app = express();
+app.use(bodyParser.json());
+
+// --- Connect to MongoDB ---
+mongoose.connect('mongodb://127.0.0.1:27017/bankdb')
+  .then(() => console.log('MongoDB connected'))
+  .catch(err => console.log(err));
+
+// --- Money Transfer API ---
+app.post('/transfer', async (req, res) => {
+  const { fromUserId, toUserId, amount } = req.body;
+
+  try {
+    // 1️ Fetch both users
+    const sender = await User.findById(fromUserId);
+    const receiver = await User.findById(toUserId);
+
+    // 2️ Validate accounts
+    if (!sender || !receiver)
+      return res.status(404).json({ message: 'User not found' });
+
+    // 3️ Check balance
+    if (sender.balance < amount)
+      return res.status(400).json({ message: 'Insufficient balance' });
+
+    // 4️ Perform updates sequentially
+    sender.balance -= amount;
+    receiver.balance += amount;
+
+    await sender.save();
+    await receiver.save();
+
+    // 5️ Send response
+    res.json({
+      message: `Transferred $${amount} from ${sender.name} to ${receiver.name}`,
+      senderBalance: sender.balance,
+      receiverBalance: receiver.balance
+    });
+
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.listen(3000, () => console.log('Server running on http://localhost:3000'));
